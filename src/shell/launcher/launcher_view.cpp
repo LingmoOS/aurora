@@ -499,7 +499,10 @@ void LauncherView::paint(ui::Painter &painter)
         painter.fillRoundedRect(bounds, 18, compactPanelColor());
         return;
     }
-    const bool folderOpen = m_folderView && m_folderView->isOpen();
+    // The panel is cut out of the backdrop only while the overlay paints over
+    // it: the hole is for the compositor's blur, and the overlay fades in, so
+    // cutting it earlier would show the desktop through a translucent panel.
+    const bool folderOpen = m_folderView && m_folderView->isOpen() && m_folderView->panelOpaque();
     const ui::RectF panel = folderOpen ? m_folderView->panelRect() : ui::RectF();
     const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
         painter.save();
