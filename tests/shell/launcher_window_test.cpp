@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 
 #include <linux/input-event-codes.h>
 
@@ -26,6 +28,8 @@
 #include "shell/common/app_launcher.h"
 #include "shell/common/count_badge.h"
 #include "shell/common/task_manager.h"
+#include "shell/dock/dock.h"
+#include "shell/dock/dock_window.h"
 #include "shell/launcher/launcher.h"
 #include "shell/launcher/launcher_cell.h"
 #include "shell/launcher/launcher_folder_view.h"
@@ -72,6 +76,7 @@ protected:
     test::FakeApplications *applications = nullptr;
     std::unique_ptr<shell::Shell> shell;
     shell::Wallpaper *wallpaper = nullptr;
+    shell::DockWindow *dock = nullptr;
     shell::LauncherWindow *launcherWindow = nullptr;
     int statusBar = 0;
     int clock = 1000;
@@ -114,6 +119,16 @@ protected:
         seat.shutdown();
     }
 
+    // A Dock on the efficient mode's taskbar, which the launcher reads its
+    // compact panel off. Existing tests leave it out.
+    void createDock()
+    {
+        auto backend = std::make_unique<shell::Dock>(nullptr, shell->tasks(), shell->launcher(),
+                                                     directory.filePath("shell.conf"));
+        dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(backend)));
+        ASSERT_TRUE(test::runUntil([this] { return dock->dock().settings().isReady(); }));
+    }
+
     void open()
     {
         auto launcher = std::make_unique<shell::Launcher>(nullptr, shell->tasks(), shell->launcher(), nullptr,
@@ -124,7 +139,7 @@ protected:
         background.color = ui::Color::rgb(0x336699);
         wallpaper->setBackground(background);
         launcherWindow = shell->addComponent(std::make_unique<shell::LauncherWindow>(
-                shell.get(), std::move(launcher), nullptr, wallpaper));
+                shell.get(), std::move(launcher), dock ? &dock->dock() : nullptr, wallpaper));
         ASSERT_TRUE(test::runUntil([this] { return model().count() == 31; }));
         ASSERT_TRUE(test::runUntil([this] { return launcherWindow->wallpaper().isLoaded(); }));
     }
@@ -262,6 +277,46 @@ TEST_F(LauncherWindowTest, CoversThePrimaryOutputAndTakesTheKeyboard)
     launcher().toggle();
     EXPECT_TRUE(launcher().isShown());
     EXPECT_NE(nullptr, launcherWindow->window()->wmWindow());
+}
+
+TEST_F(LauncherWindowTest, EfficientModeOpensACompactPanelBesideTheTaskbar)
+{
+    createDock();
+    dock->dock().settings().setEfficientMode(true);
+    open();
+    launcher().show();
+    // The page dots fade in over 200 ms.
+    for (int i = 0; i < 30; ++i) { test::runFor(std::chrono::milliseconds(10)); frame(); }
+
+    // Half the output wide, a gap above the shelf and below the screen's top
+    // edge, instead of the whole output.
+    EXPECT_EQ(base::Rect(12, 12, 720, 884), launcherWindow->window()->geometry());
+    // Five columns of four rows, as the reference launcher.
+    const shell::LauncherMetrics &m = view()->metrics();
+    EXPECT_EQ(5, m.columns);
+    EXPECT_EQ(4, m.rows);
+    EXPECT_EQ(2, view()->pageTotal());
+    EXPECT_EQ(2, int(view()->indicatorDots().size()));
+    // An opaque panel: the wallpaper is neither shown nor blurred behind it.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    // The search field spans the panel.
+    EXPECT_EQ(m.content.width(), int(std::lround(view()->searchField()->geometry().width)));
+
+    const char *captures = std::getenv("LINGMO_LAUNCHER_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(launcherWindow->window()->window()->grab().savePng(
+                std::string(captures) + "/launcher-compact.png"));
+    }
+
+    // The keys still work: escape hides it, and the mode puts it back full size.
+    key(KEY_ESC);
+    EXPECT_FALSE(launcher().isShown());
+    dock->dock().settings().setEfficientMode(false);
+    launcher().show();
+    frame();
+    EXPECT_EQ(kOutput, launcherWindow->window()->geometry());
+    EXPECT_EQ(6, view()->metrics().columns);
 }
 
 TEST_F(LauncherWindowTest, ArrowsSelectAndTurnPages)
