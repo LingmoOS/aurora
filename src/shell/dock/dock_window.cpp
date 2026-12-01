@@ -24,6 +24,7 @@
 #include "shell/dock/dock_icon.h"
 #include "shell/dock/dock_magnification.h"
 #include "shell/dock/dock_presentation.h"
+#include "shell/dock/dock_preview.h"
 #include "shell/dock/dock_tooltip.h"
 #include "shell/screenshot/screen_grabber.h"
 #include "shell/shell_data.h"
@@ -262,6 +263,7 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     , m_reorderTimer(core::mainLoop())
     , m_tooltipHide(core::mainLoop())
     , m_previewTimer(core::mainLoop())
+    , m_previewHide(core::mainLoop())
     , m_strutSettle(core::mainLoop())
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Dock);
@@ -304,9 +306,17 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         if (m_menuOpen)
             return;
         DockIcon *icon = applicationIcon(m_previewKey);
-        if (icon && m_tooltipOwner == icon)
+        if (!icon || m_tooltipOwner != icon)
+            return;
+        const auto windows = m_dock->applications().windows(icon->key());
+        if (m_previewList && windows.size() >= 2)
+            m_previewList->show(icon->key(), windows, m_previewTarget);
+        else
             requestPreview(icon, m_previewTarget);
     };
+    m_previewHide.setSingleShot(true);
+    m_previewHide.setInterval(std::chrono::milliseconds(400));
+    m_previewHide.onTimeout = [this] { hideTooltip(); };
     m_strutSettle.setSingleShot(true);
     m_strutSettle.setInterval(std::chrono::milliseconds(200));
     m_strutSettle.onTimeout = [this] { updateStrut(); };
@@ -1539,13 +1549,20 @@ void DockWindow::iconHovered(DockIcon *icon, bool hovered)
 {
     if (hovered) {
         m_tooltipHide.stop();
+        m_previewHide.stop();
         showTooltip(icon);
         return;
     }
     // The next item's enter arrives before this leave now that the slots
     // touch, and it already owns the tooltip.
-    if (m_tooltipOwner == icon)
-        m_tooltipHide.start();
+    if (m_tooltipOwner == icon) {
+        // A list of windows is reached by crossing a gap, so it is given more
+        // time than the tooltip that is gone at once.
+        if (m_previewList && m_previewList->isShown())
+            m_previewHide.start();
+        else
+            m_tooltipHide.start();
+    }
 }
 
 void DockWindow::showTooltip(DockIcon *icon)
@@ -1554,21 +1571,45 @@ void DockWindow::showTooltip(DockIcon *icon)
     if (m_menuOpen || icon->toolTipText().empty())
         return;
     m_tooltipOwner = icon;
+    m_previewTimer.stop();
+    m_previewHide.stop();
+    if (m_previewList)
+        m_previewList->hide();
     // Above the icon as drawn, so a magnified one keeps its name over it.
     const ui::RectF rect = icon->presentedIconRect();
     const ui::PointF centre = icon->mapToWindow({rect.x + rect.width / 2, rect.y + rect.height / 2});
     const base::PointF target {centre.x, centre.y};
+
+    // A group of windows becomes a list of them, one row each; a single
+    // window, or a pinned application not running, keeps the tooltip. The
+    // list waits for the pointer to rest, as the picture does.
+    const auto windows = m_dock->applications().windows(icon->key());
+    m_previewKey = icon->key();
+    m_previewTarget = target;
+    if (m_previewList && windows.size() >= 2) {
+        m_previewTimer.start();
+        return;
+    }
     // The name is up at once; a running application's bubble gains the
     // window's picture when the compositor's grab arrives a frame or two later.
     m_tooltip->show(icon->toolTipText(), target);
-    m_previewKey = icon->key();
-    m_previewTarget = target;
     m_previewTimer.start();
 }
 
 void DockWindow::setScreenGrabber(std::unique_ptr<ScreenGrabber> grabber)
 {
     m_grabber = std::move(grabber);
+    if (!m_previewList)
+        m_previewList = std::make_unique<DockPreview>(this, m_shell);
+    m_previewList->setGrabber(m_grabber.get());
+    // The list stays up while the pointer crosses the gap to it, and goes
+    // once the pointer has left it too.
+    m_previewList->pointerEntered = [this] {
+        m_tooltipHide.stop();
+        m_previewHide.stop();
+    };
+    m_previewList->pointerLeft = [this] { m_previewHide.start(); };
+    m_previewList->activated = [this] { hideTooltip(); };
 }
 
 void DockWindow::requestPreview(DockIcon *icon, const base::PointF &target)
@@ -1640,9 +1681,12 @@ void DockWindow::hideTooltip()
 {
     m_tooltipHide.stop();
     m_previewTimer.stop();
+    m_previewHide.stop();
     m_tooltipOwner = nullptr;
     if (m_tooltip)
         m_tooltip->hide();
+    if (m_previewList)
+        m_previewList->hide();
 }
 
 void DockWindow::iconClicked(DockIcon *icon, int button)

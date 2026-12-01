@@ -1,3 +1,23 @@
+lingmo-aurora (5.2.18+lingmo5u1) unstable; urgency=medium
+
+  * An application with two or more windows shows a list of them when its
+    icon is hovered, where the tooltip showed one name. One row per window:
+    its picture and its title, the active one highlighted, and a click brings
+    that window forward. A group is now told apart and reached without opening
+    its menu.
+  * The list is a popup that takes input, so the pointer can travel from the
+    icon to a row. It stays up while it crosses the gap and closes only after
+    the pointer has left the list too; a row that was clicked closes it at
+    once and activates its window.
+  * Each row's picture comes from the compositor's own grab, as the tooltip's
+    does, and shares the same per-window one-second cache and minimized-window
+    snapshot. A new DockThumbnailView paints the picture in both places, so
+    the tooltip and the list render a window the same way; the conversion was
+    moved out of the tooltip into it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 15:20:00 +0800
+
+
 lingmo-aurora (5.2.17+lingmo5u1) unstable; urgency=medium
 
   * A running application's dock tooltip shows the window it would bring

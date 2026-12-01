@@ -8,17 +8,16 @@
 #include <cmath>
 
 #include "shell/dock/dock.h"
+#include "shell/dock/dock_thumbnail_view.h"
 #include "shell/dock/dock_window.h"
 #include "shell/shell_data.h"
 #include "shell/shell_host.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
-#include "ui/image.h"
 #include "ui/motion.h"
 #include "ui/bubble_shape.h"
 #include "ui/embedded_window.h"
 #include "ui/label.h"
-#include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
 
@@ -32,78 +31,7 @@ constexpr double kPreviewWidth = 224;
 constexpr double kPreviewMinHeight = 72;
 constexpr double kPreviewMaxHeight = 168;
 
-// Unpremultiplied 0xAARRGGBB, as Painter::drawImage takes it. The picture is
-// scaled to what a 224 px bubble can use first: the conversion is per pixel,
-// and a 4K window would cost more than the preview is worth.
-ui::Image toImage(const ui::Bitmap &source)
-{
-    constexpr int kMaxWidth = 512;
-    ui::Bitmap bitmap = source;
-    if (bitmap.width() > kMaxWidth) {
-        const double factor = double(kMaxWidth) / bitmap.width();
-        bitmap = bitmap.scaled({kMaxWidth, std::max(1, int(std::lround(bitmap.height() * factor)))}, true);
-    }
-    const ui::Bitmap rgba = bitmap.converted(ui::Bitmap::Format::Rgba8888Premultiplied);
-    ui::Image image(rgba.width(), rgba.height());
-    if (image.isNull())
-        return image;
-    for (int y = 0; y < rgba.height(); ++y) {
-        const uint8_t *line = rgba.constScanLine(y);
-        uint32_t *out = image.bits() + size_t(y) * rgba.width();
-        for (int x = 0; x < rgba.width(); ++x) {
-            const uint8_t *pixel = line + size_t(x) * 4;
-            const uint32_t a = pixel[3];
-            const auto channel = [a](uint32_t value) {
-                return a ? std::min<uint32_t>(255, (value * 255 + a / 2) / a) : 0;
-            };
-            out[x] = a << 24 | channel(pixel[0]) << 16 | channel(pixel[1]) << 8 | channel(pixel[2]);
-        }
-    }
-    return image;
-}
-
 } // namespace
-
-// The window's picture above the name, fitted and rounded as the dock draws a
-// minimized window's thumbnail.
-class DockPreviewImage : public ui::View
-{
-public:
-    void setImage(const ui::Bitmap &bitmap)
-    {
-        m_image = toImage(bitmap);
-        requestPaint();
-    }
-
-    void clear()
-    {
-        m_image = ui::Image();
-        requestPaint();
-    }
-
-    void paint(ui::Painter &painter) override
-    {
-        if (m_image.isNull())
-            return;
-        const ui::RectF box = localRect();
-        if (box.width <= 0 || box.height <= 0)
-            return;
-        const double aspect = double(m_image.width()) / std::max(1, m_image.height());
-        const bool wide = box.width / box.height < aspect;
-        const double width = wide ? box.width : box.height * aspect;
-        const double height = wide ? box.width / aspect : box.height;
-        const ui::RectF fitted {box.x + (box.width - width) / 2, box.y + (box.height - height) / 2,
-                                width, height};
-        const double radius = std::min(8.0, std::min(fitted.width, fitted.height) / 2);
-        painter.save();
-        painter.clipRoundedRect(fitted, radius);
-        painter.drawImage(m_image, fitted);
-        painter.restore();
-    }
-
-private:
-    ui::Image m_image;
-};
 
 DockTooltip::DockTooltip(DockWindow *dock, Shell *shell)
     : m_dock(dock)
@@ -237,7 +165,7 @@ void DockTooltip::present(const std::string &text, const ui::Bitmap *image, doub
     if (!m_window) {
         m_window = ui::Window::createPopup(m_dock->window()->window(), placement, false);
         auto content = std::make_unique<ui::View>();
-        m_image = content->addChild<DockPreviewImage>();
+        m_image = content->addChild<DockThumbnailView>();
         m_label = content->addChild<ui::Label>();
         m_label->setElide(ui::Label::Elide::None);
         m_content = content.get();

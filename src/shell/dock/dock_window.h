@@ -38,6 +38,7 @@ class DockBounce;
 class DockIcon;
 class DockMagnification;
 class DockPresentation;
+class DockPreview;
 class DockTooltip;
 class ScreenGrabber;
 class ShellWindow;
@@ -295,6 +296,10 @@ private:
     base::Timer m_previewTimer;
     std::string m_previewKey;
     base::PointF m_previewTarget;
+    // A group of windows becomes a list of them, one row each, instead of the
+    // tooltip; it is kept up while the pointer crosses the gap to it.
+    std::unique_ptr<DockPreview> m_previewList;
+    base::Timer m_previewHide;
     std::unique_ptr<ui::Menu> m_menu;
     DockIcon *m_menuIcon = nullptr;
     bool m_menuOpen = false;

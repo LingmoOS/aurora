@@ -83,7 +83,12 @@ taskbar it also names the window a click would bring forward, and a running
 application's bubble carries a picture of that window above the name. The
 picture is taken by the compositor itself, a frame or two after the pointer
 rests, and kept for a second so moving back and forth does not take it again;
-a minimized window uses the picture taken as it went.
+a minimized window uses the picture taken as it went. An application with two
+or more windows shows a list instead of the tooltip: one row per window, each
+with its picture and title, the active one highlighted, and a click brings
+that window forward. The list is a popup that takes input; it stays up while
+the pointer crosses the gap from the icon and closes once the pointer has
+left it too, so rows can be reached as well as read.
 
 Tests: Dock settings and D-Bus persistence, registrar release/reacquisition,
 repeated layout switching, work-area restoration, output resize, and bottom

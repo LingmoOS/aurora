@@ -22,7 +22,7 @@ class Window;
 
 namespace Lingmo::Shell {
 
-class DockPreviewImage;
+class DockThumbnailView;
 class DockWindow;
 class Shell;
 
@@ -62,7 +62,7 @@ private:
     std::unique_ptr<ui::Window> m_window;
     ui::View *m_content = nullptr;
     ui::Label *m_label = nullptr;
-    DockPreviewImage *m_image = nullptr;
+    DockThumbnailView *m_image = nullptr;
     bool m_hasImage = false;
     std::unique_ptr<ui::Animation> m_fade;
     double m_progress = 1;
