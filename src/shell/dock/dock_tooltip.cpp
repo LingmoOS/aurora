@@ -13,6 +13,7 @@
 #include "shell/shell_host.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/bubble_shape.h"
 #include "ui/embedded_window.h"
 #include "ui/label.h"
@@ -160,8 +161,9 @@ void DockTooltip::show(const std::string &text, const base::PointF &target)
     if (appearing) {
         if (!m_fade) {
             m_fade = std::make_unique<ui::Animation>(m_window.get());
-            m_fade->setDuration(std::chrono::milliseconds(140));
-            m_fade->setEasing(ui::Animation::Easing::OutCubic);
+            // Opacity only: the bubble's own material carries the arrival, so
+            // the fade is the shell's effects spring, not a move.
+            m_fade->setSpring(ui::Motion::fade());
             m_fade->onUpdate = [this](double value) {
                 m_progress = value;
                 applyFade();
