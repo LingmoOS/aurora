@@ -25,6 +25,7 @@
 #include "shell/dock/dock_magnification.h"
 #include "shell/dock/dock_presentation.h"
 #include "shell/dock/dock_tooltip.h"
+#include "shell/screenshot/screen_grabber.h"
 #include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "ui/application.h"
@@ -260,6 +261,7 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     , m_raiseTimer(core::mainLoop())
     , m_reorderTimer(core::mainLoop())
     , m_tooltipHide(core::mainLoop())
+    , m_previewTimer(core::mainLoop())
     , m_strutSettle(core::mainLoop())
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Dock);
@@ -296,6 +298,15 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     m_tooltipHide.setSingleShot(true);
     m_tooltipHide.setInterval(std::chrono::milliseconds(150));
     m_tooltipHide.onTimeout = [this] { hideTooltip(); };
+    m_previewTimer.setSingleShot(true);
+    m_previewTimer.setInterval(std::chrono::milliseconds(120));
+    m_previewTimer.onTimeout = [this] {
+        if (m_menuOpen)
+            return;
+        DockIcon *icon = applicationIcon(m_previewKey);
+        if (icon && m_tooltipOwner == icon)
+            requestPreview(icon, m_previewTarget);
+    };
     m_strutSettle.setSingleShot(true);
     m_strutSettle.setInterval(std::chrono::milliseconds(200));
     m_strutSettle.onTimeout = [this] { updateStrut(); };
@@ -1546,7 +1557,73 @@ void DockWindow::showTooltip(DockIcon *icon)
     // Above the icon as drawn, so a magnified one keeps its name over it.
     const ui::RectF rect = icon->presentedIconRect();
     const ui::PointF centre = icon->mapToWindow({rect.x + rect.width / 2, rect.y + rect.height / 2});
-    m_tooltip->show(icon->toolTipText(), base::PointF {centre.x, centre.y});
+    const base::PointF target {centre.x, centre.y};
+    // The name is up at once; a running application's bubble gains the
+    // window's picture when the compositor's grab arrives a frame or two later.
+    m_tooltip->show(icon->toolTipText(), target);
+    m_previewKey = icon->key();
+    m_previewTarget = target;
+    m_previewTimer.start();
+}
+
+void DockWindow::setScreenGrabber(std::unique_ptr<ScreenGrabber> grabber)
+{
+    m_grabber = std::move(grabber);
+}
+
+void DockWindow::requestPreview(DockIcon *icon, const base::PointF &target)
+{
+    if (!m_grabber || !m_shell->windowManager() || icon->kind() != DockIcon::Kind::Application)
+        return;
+    const DockModel &applications = m_dock->applications();
+    const auto windows = applications.windows(icon->key());
+    if (windows.empty())
+        return;
+    const auto active = std::find_if(windows.begin(), windows.end(),
+                                     [](const DockModel::WindowInfo &window) { return window.active; });
+    const DockModel::WindowInfo entry = active != windows.end() ? *active : windows.front();
+    wm::Window *window = m_shell->windowManager()->windowById(entry.id);
+    if (!window)
+        return;
+    const std::string key = icon->key();
+    const uint64_t id = entry.id;
+    const base::Rect geometry = window->bounds();
+    const double aspect = geometry.isEmpty() ? 1.0
+                                             : double(geometry.width()) / std::max(1, geometry.height());
+
+    // A picture goes stale as the window changes; a second is long enough to
+    // keep flicking between icons cheap and short enough to stay true.
+    constexpr auto kFresh = std::chrono::milliseconds(1000);
+    if (m_preview && m_preview->window == id
+        && std::chrono::steady_clock::now() - m_preview->taken < kFresh) {
+        if (DockIcon *current = applicationIcon(key); current && m_tooltipOwner == current)
+            m_tooltip->showPreview(m_preview->image, aspect, current->toolTipText(), target);
+        return;
+    }
+
+    // A minimized window already has the picture taken of it as it went.
+    if (!window->minimizedSnapshot().isNull()) {
+        m_preview = PreviewPicture {id, window->minimizedSnapshot(), aspect,
+                                    std::chrono::steady_clock::now()};
+        if (DockIcon *current = applicationIcon(key); current && m_tooltipOwner == current)
+            m_tooltip->showPreview(window->minimizedSnapshot(), aspect, current->toolTipText(), target);
+        return;
+    }
+
+    const uint64_t generation = ++m_previewGeneration;
+    m_grabber->grabWindow(
+            window, false,
+            [this, alive = m_alive, generation, key, id, aspect, target](std::vector<ui::Bitmap> images) {
+                if (!*alive || generation != m_previewGeneration)
+                    return;
+                if (images.empty() || images.front().isNull())
+                    return;
+                m_preview = PreviewPicture {id, images.front(), aspect, std::chrono::steady_clock::now()};
+                DockIcon *current = applicationIcon(key);
+                if (!current || m_tooltipOwner != current || !m_tooltip || !m_tooltip->isShown())
+                    return;
+                m_tooltip->showPreview(images.front(), aspect, current->toolTipText(), target);
+            });
 }
 
 // Menus are made when they open: an open one closes.
@@ -1562,6 +1639,7 @@ void DockWindow::retranslate()
 void DockWindow::hideTooltip()
 {
     m_tooltipHide.stop();
+    m_previewTimer.stop();
     m_tooltipOwner = nullptr;
     if (m_tooltip)
         m_tooltip->hide();

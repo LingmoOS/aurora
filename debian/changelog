@@ -1,3 +1,24 @@
+lingmo-aurora (5.2.17+lingmo5u1) unstable; urgency=medium
+
+  * A running application's dock tooltip shows the window it would bring
+    forward, not only its name. The picture is the compositor's own grab of
+    that window, taken the same way the workspace's tiles are, so it shows the
+    window rather than whatever is on screen in front of it. A minimized
+    window uses the picture taken of it as it was minimized.
+  * The picture is asked for only after the pointer has rested 120 ms on the
+    icon, so sweeping across the dock does not capture every window on the
+    way, and it is kept for a second: moving back and forth between icons does
+    not ask again. The name is shown at once and the bubble grows into the
+    picture when the grab arrives, which is a frame or two later.
+  * The image is scaled to 512 px before it is converted for painting; the
+    conversion is per pixel, and a 4K window would cost more than a 224 px
+    preview is worth. DockTooltip::showPreview carries the picture and the
+    aspect the bubble is laid out by; without a grabber the tooltip stays text
+    only, which is what the tests and the manual dock have.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 15:05:00 +0800
+
+
 lingmo-aurora (5.2.16+lingmo5u1) unstable; urgency=medium
 
   * Efficient mode starts where it was left. The loader forced the mode to

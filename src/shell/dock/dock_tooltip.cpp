@@ -13,14 +13,97 @@
 #include "shell/shell_host.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
+#include "ui/image.h"
 #include "ui/motion.h"
 #include "ui/bubble_shape.h"
 #include "ui/embedded_window.h"
 #include "ui/label.h"
+#include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
 
 namespace Lingmo::Shell {
+
+namespace {
+
+// The bubble's picture, in logical pixels: wide enough to recognise a window
+// by, never tall enough to cover the dock.
+constexpr double kPreviewWidth = 224;
+constexpr double kPreviewMinHeight = 72;
+constexpr double kPreviewMaxHeight = 168;
+
+// Unpremultiplied 0xAARRGGBB, as Painter::drawImage takes it. The picture is
+// scaled to what a 224 px bubble can use first: the conversion is per pixel,
+// and a 4K window would cost more than the preview is worth.
+ui::Image toImage(const ui::Bitmap &source)
+{
+    constexpr int kMaxWidth = 512;
+    ui::Bitmap bitmap = source;
+    if (bitmap.width() > kMaxWidth) {
+        const double factor = double(kMaxWidth) / bitmap.width();
+        bitmap = bitmap.scaled({kMaxWidth, std::max(1, int(std::lround(bitmap.height() * factor)))}, true);
+    }
+    const ui::Bitmap rgba = bitmap.converted(ui::Bitmap::Format::Rgba8888Premultiplied);
+    ui::Image image(rgba.width(), rgba.height());
+    if (image.isNull())
+        return image;
+    for (int y = 0; y < rgba.height(); ++y) {
+        const uint8_t *line = rgba.constScanLine(y);
+        uint32_t *out = image.bits() + size_t(y) * rgba.width();
+        for (int x = 0; x < rgba.width(); ++x) {
+            const uint8_t *pixel = line + size_t(x) * 4;
+            const uint32_t a = pixel[3];
+            const auto channel = [a](uint32_t value) {
+                return a ? std::min<uint32_t>(255, (value * 255 + a / 2) / a) : 0;
+            };
+            out[x] = a << 24 | channel(pixel[0]) << 16 | channel(pixel[1]) << 8 | channel(pixel[2]);
+        }
+    }
+    return image;
+}
+
+} // namespace
+
+// The window's picture above the name, fitted and rounded as the dock draws a
+// minimized window's thumbnail.
+class DockPreviewImage : public ui::View
+{
+public:
+    void setImage(const ui::Bitmap &bitmap)
+    {
+        m_image = toImage(bitmap);
+        requestPaint();
+    }
+
+    void clear()
+    {
+        m_image = ui::Image();
+        requestPaint();
+    }
+
+    void paint(ui::Painter &painter) override
+    {
+        if (m_image.isNull())
+            return;
+        const ui::RectF box = localRect();
+        if (box.width <= 0 || box.height <= 0)
+            return;
+        const double aspect = double(m_image.width()) / std::max(1, m_image.height());
+        const bool wide = box.width / box.height < aspect;
+        const double width = wide ? box.width : box.height * aspect;
+        const double height = wide ? box.width / aspect : box.height;
+        const ui::RectF fitted {box.x + (box.width - width) / 2, box.y + (box.height - height) / 2,
+                                width, height};
+        const double radius = std::min(8.0, std::min(fitted.width, fitted.height) / 2);
+        painter.save();
+        painter.clipRoundedRect(fitted, radius);
+        painter.drawImage(m_image, fitted);
+        painter.restore();
+    }
+
+private:
+    ui::Image m_image;
+};
 
 DockTooltip::DockTooltip(DockWindow *dock, Shell *shell)
     : m_dock(dock)
@@ -64,6 +147,18 @@ void DockTooltip::applyFade()
 
 void DockTooltip::show(const std::string &text, const base::PointF &target)
 {
+    present(text, nullptr, 1.0, target);
+}
+
+void DockTooltip::showPreview(const ui::Bitmap &image, double aspect, const std::string &text,
+                              const base::PointF &target)
+{
+    present(text, &image, aspect, target);
+}
+
+void DockTooltip::present(const std::string &text, const ui::Bitmap *image, double aspect,
+                          const base::PointF &target)
+{
     m_text = text;
     if (text.empty()) {
         hide();
@@ -87,9 +182,27 @@ void DockTooltip::show(const std::string &text, const base::PointF &target)
     }
     m_measure->setText(text);
     const ui::SizeF textSize = m_measure->sizeHint();
-    const double width = std::ceil(std::max(textSize.width + theme.largeSpacing * 1.5,
-                                            across ? 0 : bubble.minimumEdgeLength()));
-    const double height = std::ceil(textSize.height + theme.largeSpacing + (across ? 0 : bubble.arrowLength));
+    const double padding = theme.largeSpacing;
+
+    // The picture sits above the name in a fixed box, the window fitted
+    // inside it: a tall window gets narrow rather than a taller bubble.
+    const bool picture = image && !image->isNull();
+    double pictureWidth = 0;
+    double pictureHeight = 0;
+    if (picture) {
+        const double sourceAspect = aspect > 0 && std::isfinite(aspect)
+                ? aspect
+                : double(image->width()) / std::max(1, image->height());
+        pictureWidth = kPreviewWidth;
+        pictureHeight = std::clamp(std::round(pictureWidth / std::max(0.1, sourceAspect)),
+                                   kPreviewMinHeight, kPreviewMaxHeight);
+    }
+
+    const double width = std::ceil(std::max({textSize.width + padding * 1.5,
+                                             picture ? pictureWidth + 2 * padding : 0.0,
+                                             across ? 0.0 : bubble.minimumEdgeLength()}));
+    const double height = std::ceil(padding + (picture ? pictureHeight + padding : 0.0)
+                                    + textSize.height + (across ? 0.0 : bubble.arrowLength));
 
     // The bubble, in the dock window's coordinates: beside the dock, centred
     // on the icon, kept inside the work area.
@@ -124,6 +237,7 @@ void DockTooltip::show(const std::string &text, const base::PointF &target)
     if (!m_window) {
         m_window = ui::Window::createPopup(m_dock->window()->window(), placement, false);
         auto content = std::make_unique<ui::View>();
+        m_image = content->addChild<DockPreviewImage>();
         m_label = content->addChild<ui::Label>();
         m_label->setElide(ui::Label::Elide::None);
         m_content = content.get();
@@ -134,9 +248,21 @@ void DockTooltip::show(const std::string &text, const base::PointF &target)
         m_window->setPopupPlacement(placement);
     }
     m_label->setText(text);
+    m_hasImage = picture;
+    if (picture) {
+        m_image->setImage(*image);
+        m_image->setVisible(true);
+        m_image->setGeometry({body.x + (body.width - pictureWidth) / 2, body.y + padding,
+                              pictureWidth, pictureHeight});
+    } else {
+        m_image->setVisible(false);
+        m_image->clear();
+    }
+    // The picture and the name as one block, centred in the body.
+    const double stack = picture ? pictureHeight + padding : 0;
     m_label->setGeometry({body.x + (body.width - textSize.width) / 2,
-                          body.y + (body.height - textSize.height) / 2, textSize.width,
-                          textSize.height});
+                          body.y + (body.height - stack - textSize.height) / 2 + stack,
+                          textSize.width, textSize.height});
     // A bubble that was not up fades in; one that is moving to the next icon
     // stays whole.
     const bool appearing = !isShown();

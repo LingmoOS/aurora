@@ -79,8 +79,11 @@ follows the output's size. Nothing reads that geometry in this mode; it paints
 nothing, takes no input, holds no exclusive zone and blurs nothing. This is an icon-based taskbar, not a copy of all Windows
 taskbar features. Existing Dock context menus, pinning and application-window
 grouping remain in use. An icon's tooltip names the application; on the
-taskbar it also names the window a click would bring forward, so a group of
-windows is readable without opening its menu.
+taskbar it also names the window a click would bring forward, and a running
+application's bubble carries a picture of that window above the name. The
+picture is taken by the compositor itself, a frame or two after the pointer
+rests, and kept for a second so moving back and forth does not take it again;
+a minimized window uses the picture taken as it went.
 
 Tests: Dock settings and D-Bus persistence, registrar release/reacquisition,
 repeated layout switching, work-area restoration, output resize, and bottom

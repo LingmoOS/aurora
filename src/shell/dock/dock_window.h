@@ -4,6 +4,7 @@
 #pragma once
 
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -38,6 +39,7 @@ class DockIcon;
 class DockMagnification;
 class DockPresentation;
 class DockTooltip;
+class ScreenGrabber;
 class ShellWindow;
 
 // The dock: a strip along the
@@ -52,6 +54,9 @@ public:
     ~DockWindow() override;
 
     void setTaskbarRightWidth(int width);
+    // The compositor's own window grabber, for the pictures a tooltip shows.
+    // Without one the tooltip is text only.
+    void setScreenGrabber(std::unique_ptr<ScreenGrabber> grabber);
     ui::View *setTaskbarStatusArea(std::unique_ptr<ui::View> area,
                                    std::function<void()> onRemoved) override;
     std::unique_ptr<ui::View> takeTaskbarStatusArea() override;
@@ -72,8 +77,7 @@ public:
     // then the trash. For tests and the window debug service.
     std::vector<DockIcon *> icons() const;
     DockIcon *applicationIcon(const std::string &id) const;
-    DockIcon *minimizedIcon(uint64_t window) const;
-    DockIcon *trashIcon() const { return m_trash; }
+    DockIcon *minimizedIcon(uint64_t window) const;    DockIcon *trashIcon() const { return m_trash; }
     // The minimize target last sent for a window, in dock coordinates. For tests.
     base::Rect minimizeTarget(uint64_t window) const
     {
@@ -185,6 +189,9 @@ private:
     double alongOfPosition(double position) const;
     double positionOfAlong(double along) const;
     void showTooltip(DockIcon *icon);
+    // Asks the compositor for a picture of the window `icon` would bring
+    // forward, and shows it when it arrives.
+    void requestPreview(DockIcon *icon, const base::PointF &target);
     ui::Bitmap iconImage(DockIcon *icon, double *scale) const;
     base::PointF iconCentre(DockIcon *icon) const;
     double distanceOffDock(const base::PointF &position) const;
@@ -271,6 +278,23 @@ private:
     std::unique_ptr<DockTooltip> m_tooltip;
     DockIcon *m_tooltipOwner = nullptr;
     base::Timer m_tooltipHide;
+    // The window pictures a tooltip shows, and the one last taken: hovering
+    // the same icon again does not ask the compositor for it twice.
+    struct PreviewPicture
+    {
+        uint64_t window = 0;
+        ui::Bitmap image;
+        double aspect = 1;
+        std::chrono::steady_clock::time_point taken;
+    };
+    std::unique_ptr<ScreenGrabber> m_grabber;
+    uint64_t m_previewGeneration = 0;
+    std::optional<PreviewPicture> m_preview;
+    // The picture is asked for once the pointer has rested, so sweeping
+    // across the dock does not capture every window on the way.
+    base::Timer m_previewTimer;
+    std::string m_previewKey;
+    base::PointF m_previewTarget;
     std::unique_ptr<ui::Menu> m_menu;
     DockIcon *m_menuIcon = nullptr;
     bool m_menuOpen = false;
