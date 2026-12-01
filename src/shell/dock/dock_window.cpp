@@ -378,6 +378,9 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         configureMagnification(); resize(false);
     }));
     m_subscriptions.push_back(settings.ready.connect([this] { resize(false); }));
+    // Where the application group sits, and how big its icons are, are layout
+    // changes rather than appearance ones: both move every item.
+    m_subscriptions.push_back(settings.taskbarAlignmentChanged.connect([this] { layoutItems(); }));
     m_subscriptions.push_back(settings.iconSizeChanged.connect([this] {
         resize(false);
         m_strutSettle.start();
@@ -702,7 +705,18 @@ void DockWindow::rebuild()
             icon->setIcon(shellDataFile("launchpad.svg"), true);
         else
             icon->setIcon(item.iconName.empty() ? "application-x-desktop" : item.iconName);
-        icon->setToolTip(item.visibleName);
+        // A taskbar names the window it would bring forward; the floating dock
+        // has the room to be the application alone.
+        std::string tip = item.visibleName;
+        if (m_dock->settings().efficientMode() && !item.windows.empty()) {
+            const auto windows = applications.windows(item.id);
+            const auto active = std::find_if(windows.begin(), windows.end(),
+                                             [](const DockModel::WindowInfo &window) { return window.active; });
+            const auto titled = active != windows.end() ? active : windows.begin();
+            if (!titled->title.empty())
+                tip = item.visibleName + " · " + titled->title;
+        }
+        icon->setToolTip(tip);
         icon->setRunning(!item.windows.empty());
         icon->setActive(item.isActive);
         icon->setCount(m_shell->badges().count(item.id));
@@ -817,10 +831,15 @@ double DockWindow::place(double position, double rest) const
     return rest + std::round((position - rest) * ratio) / ratio;
 }
 
-double DockWindow::taskbarCentredStart() const
+double DockWindow::taskbarGroupStart() const
 {
-    // The launcher keeps the bar's left edge; the applications that follow it
-    // are centred as a group, so their icon centres' midpoint is the bar's.
+    // The launcher keeps the bar's left edge. The applications either follow
+    // it directly or are centred as a group on the bar; the status area holds
+    // the right end either way, so the group centres on the bar rather than
+    // on what the tray leaves.
+    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
+    if (m_dock->settings().taskbarAlignment() == DockSettings::AlignLeft)
+        return m_drawn.lengthPadding + launcherPitch;
     const int icons = std::max(0, m_dock->applications().count() - 1);
     return std::floor(m_surfaceLength / 2 - m_drawn.lengthPadding
                       - m_metrics.pitch() * (icons - 1) / 2.0 - m_metrics.iconSize / 2.0);
@@ -833,7 +852,7 @@ double DockWindow::alongOfPosition(double position) const
     const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
     if (position < m_metrics.iconSize)
         return position + m_drawn.lengthPadding;
-    return position - launcherPitch + taskbarCentredStart();
+    return position - launcherPitch + taskbarGroupStart();
 }
 
 double DockWindow::positionOfAlong(double along) const
@@ -843,7 +862,7 @@ double DockWindow::positionOfAlong(double along) const
     const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
     if (along < m_drawn.lengthPadding + m_metrics.iconSize)
         return along - m_drawn.lengthPadding;
-    return along - taskbarCentredStart() + launcherPitch;
+    return along - taskbarGroupStart() + launcherPitch;
 }
 
 void DockWindow::updateLayoutStart()
@@ -2051,7 +2070,7 @@ bool DockWindow::inApplicationArea(const ui::PointF &position) const
         // The launcher is pinned to the left edge, so the applications are not
         // where the plain origin puts them: they start at the centred group.
         const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
-        const double start = taskbarCentredStart();
+        const double start = taskbarGroupStart();
         const double end = start + std::max(0.0, m_applications->length() - launcherPitch)
                 + m_drawn.separatorExtent / 2;
         return along >= start && along < end;
@@ -2067,7 +2086,7 @@ void DockWindow::anchorApplicationArea()
         // The centred group's position 0 sits a launcher pitch before its
         // start, and it does not travel with the animated length as the
         // floating dock's origin does.
-        m_drop.referenceOrigin = taskbarCentredStart() - (m_metrics.iconSize + m_metrics.iconGap);
+        m_drop.referenceOrigin = taskbarGroupStart() - (m_metrics.iconSize + m_metrics.iconGap);
         m_drop.anchored = true;
         m_drop.hasLastAlong = false;
         return;

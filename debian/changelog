@@ -1,3 +1,32 @@
+lingmo-aurora (5.2.16+lingmo5u1) unstable; urgency=medium
+
+  * Efficient mode starts where it was left. The loader forced the mode to
+    Normal at every start while the taskbar was being refined, so the setting
+    a user chose only lasted until logout. Desktop/Mode is read now, the first
+    run of a machine is Normal, and everything the mode owns — the taskbar
+    plate, the status area inside it, the launcher's compact panel — is in
+    place from the first frame rather than after a manual switch. The window
+    manager's dock preferences read the same key, so they no longer disagree
+    with the dock about which mode is on.
+  * Taskbar alignment means what a taskbar's does: it moves the application
+    group. Left puts the icons next to the launcher, Center (the default, and
+    what the bar drew before) centres them on it. The status area stayed at
+    the right either way; before, choosing Center moved the tray into the
+    middle of the bar, under the icons that are always centred there.
+  * The taskbar's icons have a size of their own: Dock/TaskbarIconSize, 24 to
+    48 px, default 32, with setTaskbarIconSize and a taskbarIconSize property
+    on org.lingmo.Dock. The floating dock keeps Dock/IconSize; the two no
+    longer share one number, so a large dock does not force a large strip.
+  * A taskbar icon's tooltip now names the window the click would bring
+    forward, not only the application, so a group of windows is readable
+    without opening its menu.
+  * The launcher's compact panel is anchored above the shelf, so it follows
+    the taskbar's height and the mode change; it used to be laid out once and
+    stay at the old geometry when the bar grew.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 14:40:00 +0800
+
+
 lingmo-aurora (5.2.15+lingmo5u1) unstable; urgency=medium
 
   * The shell's motion is on the toolkit's numbers now, not on its own. It had
