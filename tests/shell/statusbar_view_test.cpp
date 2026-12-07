@@ -878,3 +878,45 @@ TEST_F(StatusBarViewTest, EfficientModeRecordingShowsACapsuleBesideTheTrayAndKee
     bar->setIndicators(nullptr);
     frame();
 }
+
+TEST_F(StatusBarViewTest, EfficientModeScalesTheTrayWithTheTaskbar)
+{
+    directory.write("shell.conf", "[Dock]\nPinned=files\n");
+    auto backend = std::make_unique<shell::Dock>(sessionBus(), shell->tasks(), shell->launcher(),
+        directory.filePath("shell.conf"));
+    auto *dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(backend)));
+    ASSERT_TRUE(test::runUntil([&] { return dock->dock().settings().isReady(); }));
+    bar->followDesktopMode(dock->dock().settings(), *dock);
+    auto connection = bar->taskbarWidthChanged.connect([&](int width) { dock->setTaskbarRightWidth(width); });
+    dock->setTaskbarRightWidth(bar->taskbarWidth());
+    FakeIndicators indicators;
+    indicators.m_audio = {true, false, 0.5};
+    indicators.m_network = {true, true, false, "Test network", "network-wireless-connected-66"};
+    bar->setIndicators(&indicators);
+    dock->dock().settings().setEfficientMode(true);
+    frame();
+
+    const double trayBefore = bar->volumeIcon()->preferredWidth();
+    // The search button is the taskbar's, and it grows with the bar too.
+    dock->dock().settings().setTaskbarSearch(shell::DockSettings::SearchShown);
+    frame();
+    EXPECT_TRUE(bar->searchIcon()->isVisible());
+    const double searchBefore = bar->searchIcon()->preferredWidth();
+    dock->dock().settings().setTaskbarHeight(80);
+    frame();
+    // The tray's icon and the space around it grow with the bar.
+    EXPECT_GT(bar->volumeIcon()->preferredWidth(), trayBefore);
+    EXPECT_GT(bar->searchIcon()->preferredWidth(), searchBefore);
+    const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(dock->window()->window()->grab().savePng(std::string(captures) + "/taskbar-tall.png"));
+    }
+
+    dock->dock().settings().setTaskbarHeight(52);
+    frame();
+    EXPECT_DOUBLE_EQ(trayBefore, bar->volumeIcon()->preferredWidth());
+
+    bar->setIndicators(nullptr);
+    frame();
+}
