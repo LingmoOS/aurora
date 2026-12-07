@@ -792,12 +792,14 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         const auto lastApp = dock->applicationIcon("settings")->geometry();
         EXPECT_NEAR(720, (firstApp.x + firstApp.width / 2 + lastApp.x + lastApp.width / 2) / 2, 1);
         EXPECT_TRUE(bar->clock()->isVisible());
-        EXPECT_TRUE(bar->notificationIcon()->isVisible());
+        // ChromeOS-style efficient-mode shelf hides the notification icon; the
+        // clock now opens the notification centre instead.
+        EXPECT_FALSE(bar->notificationIcon()->isVisible());
         bar->togglePanel(Panel::NotificationCenter);
         EXPECT_EQ(panels.opened.back(), Panel::NotificationCenter);
         EXPECT_EQ(panels.lastBar, dock->window());
         EXPECT_EQ(panels.lastAnchor.height(), shell::DockSettings::kDefaultTaskbarHeight);
-        EXPECT_TRUE(bar->notificationIcon()->isChecked());
+        EXPECT_TRUE(bar->clock()->isChecked());
         const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
         if (captures && repeat == 0) {
             std::filesystem::create_directories(captures);

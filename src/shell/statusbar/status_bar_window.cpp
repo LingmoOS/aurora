@@ -306,9 +306,10 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         }
         if (m_menuBar) m_menuBar->closeMenu();
         m_menuSlot->setVisible(!efficient);
-        // ChromeOS-style shelf does not show the control-center, notification
-        // or volume icons: the clock opens the notification centre, the launcher
-        // holds quick settings, and audio is shown only through panels.
+        // ChromeOS-style shelf hides the dedicated control-center, notification
+        // and volume icons in efficient mode. The clock opens the notification
+        // centre, the launcher holds quick settings, and audio panels appear
+        // only when needed.
         m_notification->setVisible(false);
         m_control->setVisible(!efficient);
         m_volume->setVisible(!efficient);
@@ -761,17 +762,17 @@ BarItem *StatusBarWindow::itemFor(Panel panel) const
 {
     switch (panel) {
     case Panel::ControlCenter:
-        return m_control;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
     case Panel::Network:
         return m_network;
     case Panel::Bluetooth:
-        return m_control;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
     case Panel::Volume:
-        return m_volume;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_volume;
     case Panel::Battery:
         return m_battery;
     case Panel::NotificationCenter:
-        return m_efficientMode ? static_cast<BarItem *>(m_notification) : m_clock;
+        return static_cast<BarItem *>(m_clock);
     }
     return nullptr;
 }

@@ -521,7 +521,7 @@ void DockIcon::paint(ui::Painter &painter)
     // The launcher in efficient mode: a bullseye circle instead of the launchpad
     // artwork, as the ChromeOS shelf shows. Outer ring + inner ring, both in the
     // theme's text colour so they read against the frosted plate.
-    if (m_drawOwnFace && m_key == DockModel::kLauncherId) {
+    if (m_drawOwnFace) {
         const ui::RectF icon = presentedIconRect();
         const ui::Color ink = ui::Theme::current().text;
         // Outer ring: ~86 % of the icon size, stroked.
