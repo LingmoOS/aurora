@@ -306,7 +306,12 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         }
         if (m_menuBar) m_menuBar->closeMenu();
         m_menuSlot->setVisible(!efficient);
-        m_notification->setVisible(efficient);
+        // ChromeOS-style shelf does not show the control-center, notification
+        // or volume icons: the clock opens the notification centre, the launcher
+        // holds quick settings, and audio is shown only through panels.
+        m_notification->setVisible(false);
+        m_control->setVisible(!efficient);
+        m_volume->setVisible(!efficient);
         m_statusBar->appMenuRegistrar().setEnabled(!efficient);
         if (wm::StatusItems *items = m_shell->windowManager()
                                              ? m_shell->windowManager()->statusItems()
@@ -578,7 +583,9 @@ void StatusBarWindow::setIndicators(StatusBarIndicators *indicators)
 void StatusBarWindow::updateIndicators()
 {
     const StatusBarIndicators::Audio audio = m_indicators ? m_indicators->audio() : StatusBarIndicators::Audio();
-    m_volume->setVisible(audio.hasSink);
+    // The efficient-mode shelf hides the volume icon (ChromeOS-style); the top
+    // bar still shows it when audio is present.
+    m_volume->setVisible(!m_efficientMode && audio.hasSink);
     const double level = audio.hasSink ? audio.volume * 100.0 : -1;
     const char *volumeIcon = level <= 0 ? "audio-volume-muted-symbolic"
             : level <= 25              ? "audio-volume-low-symbolic"

@@ -221,8 +221,10 @@ ClockItem::ClockItem(BarContext *bar)
     : BarItem(bar)
 {
     setName("clock");
-    setInsets(BarContext::kHighlightGap / 2,
-              BarContext::kEdgeMargin - (BarContext::kItemGap - BarContext::kHighlightGap) / 2);
+    // The efficient-mode shelf shows date and time as two rounded pills side by
+    // side; both sit in the same clock item, which shrinks its outer insets so
+    // the pills read as two separate elements.
+    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
     m_label = addChild<BarLabel>();
     m_date = addChild<BarLabel>();
     m_date->setVisible(false);
@@ -282,9 +284,17 @@ void ClockItem::setRecording(bool recording)
 
 double ClockItem::preferredWidth() const
 {
-    return bar()->itemGap() / 2
-            + std::max(m_label->sizeHint().width, m_date->sizeHint().width)
-            + bar()->smallSpacing() * 2 + bar()->edgeMargin();
+    const double pillPad = 8;       // horizontal padding inside each pill
+    const double pillGap = bar()->smallSpacing(); // gap between date and time pills
+    const double itemGap = bar()->itemGap() / 2;
+    const double labelPad = bar()->smallSpacing(); // vertical padding
+    // Edge margin is only needed on the rightmost tray item; when there are
+    // two pills we are not the rightmost tray element, skip it.
+    double content = labelPad;
+    if (m_date->isVisible())
+        content += pillPad + m_date->sizeHint().width + pillPad + pillGap;
+    content += pillPad + m_label->sizeHint().width + pillPad + labelPad;
+    return itemGap + content;
 }
 
 void ClockItem::updateLook()
@@ -298,19 +308,53 @@ void ClockItem::updateLook()
 
 void ClockItem::layout()
 {
-    setInsets(bar()->highlightGap() / 2,
-              bar()->edgeMargin() - (bar()->itemGap() - bar()->highlightGap()) / 2);
-    auto rect = centred(m_label->sizeHint());
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    const double pillPad = 8;
+    const double pillGap = bar()->smallSpacing();
     if (m_date->isVisible()) {
-        rect.y -= 9;
-        auto date = centred(m_date->sizeHint()); date.y += 9;
-        m_date->setGeometry(date);
+        // Efficient-mode shelf: date and time as two rounded pills side by side.
+        const double dateW = pillPad + m_date->sizeHint().width + pillPad;
+        const double timeW = pillPad + m_label->sizeHint().width + pillPad;
+        const double contentW = dateW + pillGap + timeW;
+        const double left = (geometry().width - contentW) / 2;
+        const double top = 4;
+        m_date->setGeometry({left + pillPad, (geometry().height - m_date->sizeHint().height) / 2,
+                              m_date->sizeHint().width, m_date->sizeHint().height});
+        m_label->setGeometry({left + dateW + pillGap + pillPad,
+                              (geometry().height - m_label->sizeHint().height) / 2,
+                              m_label->sizeHint().width, m_label->sizeHint().height});
+    } else {
+        // Top bar: single centred label.
+        m_label->setGeometry(centred(m_label->sizeHint()));
     }
-    m_label->setGeometry(rect);
 }
 
 void ClockItem::paint(ui::Painter &painter)
 {
+    // The efficient-mode shelf draws date and time as two separate pill-shaped
+    // plates, like the ChromeOS shelf does. Each pill wraps its label with a
+    // faint translucent fill so it reads as a distinct element.
+    if (m_date->isVisible() && !m_recording) {
+        const double pillPad = 8;
+        const double pillGap = bar()->smallSpacing();
+        const double height = geometry().height - 8;
+        const double dateW = pillPad + m_date->sizeHint().width + pillPad;
+        const double timeW = pillPad + m_label->sizeHint().width + pillPad;
+        const double contentW = dateW + pillGap + timeW;
+        const double left = (geometry().width - contentW) / 2;
+        const double top = 4;
+        // Faint translucent pill fill, matching the tray's hover plate style.
+        const double alpha = bar()->lightContents() ? 0.10 : 0.14;
+        const ui::Color ink = ui::Theme::current().text;
+        const ui::Color plateFill = ink.withAlpha(alpha);
+        // Date pill.
+        ui::RectF pill {left, top, dateW, height};
+        painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, plateFill);
+        // Time pill.
+        pill.x = left + dateW + pillGap;
+        pill.width = timeW;
+        painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, plateFill);
+    }
     if (m_recording) {
         const ui::RectF text = centred(m_label->sizeHint());
         const ui::RectF capsule {text.x - 8, 4, text.width + 16, geometry().height - 8};
