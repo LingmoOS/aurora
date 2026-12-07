@@ -671,10 +671,16 @@ void DockWindow::rebuild()
             icon->setKey(item.id);
         }
         icon->setDraggable(!item.fixed);
-        if (item.id == DockModel::kLauncherId)
+        const bool launcher = item.id == DockModel::kLauncherId;
+        if (launcher) {
             icon->setIcon(shellDataFile("launchpad.svg"), true);
-        else
+            // The launcher paints a bullseye circle itself in efficient mode;
+            // the floating dock keeps the launchpad SVG.
+            icon->setDrawsOwnFace(m_dock->settings().efficientMode());
+        } else {
+            icon->setDrawsOwnFace(false);
             icon->setIcon(item.iconName.empty() ? "application-x-desktop" : item.iconName);
+        }
         // A taskbar names the window it would bring forward; the floating dock
         // has the room to be the application alone.
         std::string tip = item.visibleName;
