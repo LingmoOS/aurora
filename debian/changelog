@@ -1,7 +1,14 @@
-lingmo-aurora (5.2.20+lingmo5u1) unstable; urgency=medium
+lingmo-aurora (5.2.21+lingmo5u1) unstable; urgency=medium
 
   * Aurora's own version is 1.2.4; Settings' About page reads the same
     number from /usr/share/lingmo-aurora/aurora-version.
+  * Built against SDK 5.5.1, whose View and Window layout matches the
+    applications the compositor runs.
+
+ -- Lingmo OS Team <team@lingmo.org>  Wed, 09 Dec 2026 00:20:00 +0800
+
+lingmo-aurora (5.2.20+lingmo5u1) unstable; urgency=medium
+
   * The launcher no longer paints a round tonal plate behind the icon under
     the pointer.
   * The efficient-mode launcher panel is opaque again; a translucent fill
