@@ -919,7 +919,8 @@ void StatusBarWindow::updateChecked()
     for (Panel panel : {Panel::ControlCenter, Panel::Network, Panel::Volume, Panel::Battery,
                         Panel::NotificationCenter}) {
         StatusBarPanels *panels = panelsFor(panel);
-        itemFor(panel)->setChecked(panels && panels->isOpen(panel));
+        if (BarItem *item = itemFor(panel))
+            item->setChecked(panels && panels->isOpen(panel));
     }
 }
 
