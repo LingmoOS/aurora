@@ -992,7 +992,7 @@ target_link_libraries(lingmo-displayctl PRIVATE lingmo-display-ipc Lingmo::SDKBa
 option(LINGMO_ENABLE_XWAYLAND "Build the native Xwayland frontend" ON)
 if(LINGMO_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)
-    pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync)
+    pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync xcb-randr)
     lingmo_wayland_protocol(xwayland-shell-v1
         ${WAYLAND_PROTOCOLS_DATADIR}/staging/xwayland-shell/xwayland-shell-v1.xml)
     lingmo_wayland_protocol(xwayland-keyboard-grab-unstable-v1
