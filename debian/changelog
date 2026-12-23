@@ -1,3 +1,18 @@
+lingmo-aurora (5.3.10+lingmo5u1) unstable; urgency=medium
+
+  * Add lingmo-crash-screen, a full-screen blue error screen painted directly
+    on the DRM outputs while the session restarts a compositor that exited
+    unexpectedly. It shows the stop code, failing component, signal and fault
+    address, backtrace and recent log lines in a Windows BSOD-like layout,
+    in Chinese or English by locale.
+  * Capture recent log lines and handle fatal signals (SIGSEGV, SIGBUS,
+    SIGABRT, SIGFPE, SIGILL, SIGSYS) in lingmo-aurora, writing a crash
+    report (signal, fault address, backtrace and log tail) for the session
+    to display, and record startup failures with the recent log.
+  * Install lingmo-crash-screen with the compositor.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:30:00 +0800
+
 lingmo-aurora (5.3.9+lingmo5u1) unstable; urgency=medium
 
   * XWayland: pass the configured cursor theme and size, scaled by the
