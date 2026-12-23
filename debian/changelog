@@ -1,3 +1,15 @@
+lingmo-aurora (5.3.9+lingmo5u1) unstable; urgency=medium
+
+  * XWayland: pass the configured cursor theme and size, scaled by the
+    output, to XWayland instead of a hard-coded 24px pointer.
+  * XWM: publish Xcursor.theme and Xcursor.size in the root resources and
+    refresh them when the cursor settings change, so X11 clients rasterise
+    cursors at the compositor's size and theme.
+  * Cursor: expose the active theme and size and notify XWayland when they
+    change so X11 clients follow live appearance changes.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:00:00 +0800
+
 lingmo-aurora (5.3.8+lingmo5u1) unstable; urgency=medium
 
   * Fix the launcher folder card's broken glass: in normal mode the card
