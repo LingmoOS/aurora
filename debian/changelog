@@ -1,3 +1,18 @@
+lingmo-aurora (5.3.8+lingmo5u1) unstable; urgency=medium
+
+  * Fix the launcher folder card's broken glass: in normal mode the card
+    no longer paints an opaque fill over the backdrop blur; the compositor
+    glass shows through and the card carries only its rim. Efficient mode
+    and the open/close fade keep the opaque themed surface.
+  * Match card and blur corners: the folder card radius is shared and its
+    exact continuous rounded outline (BubbleShape path) is handed to the
+    window's background blur shape, instead of a separate circular radius.
+  * Clear the rounded card outline from the folder overlay's dimmed
+    wallpaper instead of cutting a bounding rectangle, so the pixels at
+    the rounded corners stay covered and no glyph fragments leak through.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 02:25:00 +0800
+
 lingmo-aurora (5.3.7+lingmo5u1) unstable; urgency=medium
 
   * Remove parenthesized mnemonic markers from global menu labels.
