@@ -1026,6 +1026,10 @@ if(LINGMO_ENABLE_XWAYLAND)
 endif()
 
 install(TARGETS lingmo-aurora lingmo-crash-screen lingmo-displayctl lingmo-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Boot-time recovery copy: lingmo-dm restores /usr/bin/lingmo-aurora from here
+# when the program is missing or no longer executable.
+install(PROGRAMS $<TARGET_FILE:lingmo-aurora>
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/lingmo-aurora RENAME lingmo-aurora.recovery)
 install(FILES src/version.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/lingmo-aurora)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aurora-version" "${PROJECT_VERSION}\n")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/aurora-version"
