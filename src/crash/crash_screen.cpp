@@ -318,14 +318,31 @@ bool chineseLocale()
     return false;
 }
 
-Strings uiStrings()
+Strings uiStrings(bool systemIntegrity)
 {
     if (chineseLocale()) {
+        if (systemIntegrity) {
+            return {
+                "你的系统遇到问题，需要重新启动。我们正在检查系统完整性并尝试自动修复。",
+                "错误信息",
+                "更多信息：journalctl -b",
+                "……（更多信息请查看系统日志）",
+            };
+        }
         return {
             "你的桌面遇到问题，需要重新启动。我们正在收集一些错误信息，随后会为你重新启动。",
             "错误信息",
             "更多信息：journalctl --user -b",
             "……（更多信息请查看系统日志）",
+        };
+    }
+    if (systemIntegrity) {
+        return {
+            "Your system ran into a problem and needs to restart. We're checking system integrity "
+            "and trying to repair it automatically.",
+            "Error information",
+            "More information: journalctl -b",
+            "... (more in the system log)",
         };
     }
     return {
@@ -490,12 +507,12 @@ std::vector<std::string> prepareReport(const std::string &content)
 }
 
 void paintScreen(uint32_t *pixels, int width, int height, int stride, Face &face,
-                 const std::vector<std::string> &reportLines)
+                 const std::vector<std::string> &reportLines, bool systemIntegrity)
 {
     for (int row = 0; row < height; ++row)
         std::fill_n(pixels + size_t(row) * size_t(stride), width, pixelOf(kBackground));
 
-    const Strings strings = uiStrings();
+    const Strings strings = uiStrings(systemIntegrity);
     const double scale = std::clamp(height / 1080.0, 0.55, 4.0);
     const int marginX = std::max(40, int(std::lround(width * 0.12)));
     const int top = std::max(32, int(std::lround(height * 0.09)));
@@ -752,7 +769,7 @@ struct Buffer
 };
 
 bool presentOnDevice(int fd, Face &face, const std::vector<std::string> &reportLines,
-                     std::vector<Buffer> &kept)
+                     bool systemIntegrity, std::vector<Buffer> &kept)
 {
     drmModeRes *resources = drmModeGetResources(fd);
     if (!resources)
@@ -799,7 +816,7 @@ bool presentOnDevice(int fd, Face &face, const std::vector<std::string> &reportL
         }
 
         paintScreen(static_cast<uint32_t *>(mapped), int(mode.hdisplay), int(mode.vdisplay),
-                    int(stride / 4), face, reportLines);
+                    int(stride / 4), face, reportLines, systemIntegrity);
 
         uint32_t framebufferId = 0;
         if (!addFramebuffer(fd, mode.hdisplay, mode.vdisplay, stride, handle, framebufferId)) {
@@ -897,6 +914,7 @@ int main(int argc, char **argv)
     if (report.empty())
         report = "The desktop compositor stopped unexpectedly.\n";
     const std::vector<std::string> reportLines = prepareReport(report);
+    const bool systemIntegrity = report.find("SYSTEM_INTEGRITY_FAILED") != std::string::npos;
 
     Face face;
     if (!face.load("sans-serif")) {
@@ -908,7 +926,7 @@ int main(int argc, char **argv)
         const int height = options.previewHeight;
         const int width = options.previewWidth;
         std::vector<uint32_t> pixels(size_t(width) * size_t(height));
-        paintScreen(pixels.data(), width, height, width, face, reportLines);
+        paintScreen(pixels.data(), width, height, width, face, reportLines, systemIntegrity);
         if (!savePpm(options.previewPath, pixels, width, height)) {
             std::fprintf(stderr, "lingmo-crash-screen: cannot write %s\n",
                          options.previewPath.c_str());
@@ -940,7 +958,7 @@ int main(int argc, char **argv)
         int fd = -1;
         if (!acquireDevice(seat, path, fd))
             continue;
-        if (presentOnDevice(fd, face, reportLines, kept))
+        if (presentOnDevice(fd, face, reportLines, systemIntegrity, kept))
             presented = true;
         else
             ::close(fd);
