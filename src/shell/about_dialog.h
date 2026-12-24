@@ -10,6 +10,7 @@
 
 namespace Lingmo::Shell {
 
+class AboutCardView;
 class Shell;
 class ShellWindow;
 
@@ -36,11 +37,9 @@ public:
     ShellWindow *window() const { return m_window.get(); }
 
 private:
-    class Content;
-
     Shell *m_shell;
     std::unique_ptr<ShellWindow> m_window;
-    Content *m_content = nullptr;
+    AboutCardView *m_content = nullptr;
 };
 
 } // namespace Lingmo::Shell
