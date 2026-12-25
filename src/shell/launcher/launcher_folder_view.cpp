@@ -112,27 +112,11 @@ protected:
             m_owner->panelReleased(event.position);
     }
 
-    void paint(ui::Painter &painter) override
-    {
-        const ui::RectF bounds = localRect();
-        const ui::Theme &theme = ui::Theme::current();
-        if (m_owner->isCompact() || !m_owner->panelOpaque()) {
-            // Efficient mode, or the open/close fade before the hole is cut:
-            // the card is an opaque themed surface of the same outline.
-            ui::Color surface = theme.background;
-            surface.a = 255;
-            painter.drawRoundedRect(bounds, {m_owner->panelRadius(), 0, ui::Corners::Continuous}, surface);
-            painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), m_owner->panelRadius() - 0.5,
-                                      launcherInkOn(surface, 0.10), 1);
-            return;
-        }
-        // Open in normal mode: the compositor draws glass behind the card
-        // through the hole LauncherFolderView clears, so the card itself only
-        // carries its rim; an opaque fill here would cover the glass again.
-        const ui::Color rim = theme.darkMode ? ui::Color {255, 255, 255, 255}.withAlpha(0.14)
-                                             : ui::Color {0, 0, 0, 255}.withAlpha(0.08);
-        painter.strokePath(m_owner->panelShape(bounds), rim, 1.0);
-    }
+    // No card surface any more: the folder's contents float over the
+    // compositor's glass blur (normal mode) or the launcher's own frosted
+    // panel (compact mode). The panel stays only as the interactive region
+    // the open/close animation scales and the blur mask follows.
+    void paint(ui::Painter &) override { }
 
 private:
     LauncherFolderView *m_owner;
@@ -346,8 +330,9 @@ void LauncherFolderView::sync()
         c->setItem(item);
         c->setCount(m_badges.count(item.id));
         c->setMetrics(m_metrics);
-        // The folder card is a themed surface in both modes, so its cells take
-        // their ink from it instead of the launcher's wallpaper.
+        // No card surface any more: the cells float over the compositor's
+        // glass (normal mode) or the launcher's frosted panel (compact mode).
+        // Keep the theme-derived ink so labels contrast with what is behind.
         ui::Color surface = ui::Theme::current().background;
         surface.a = 255;
         c->setBackdrop(surface);
@@ -764,18 +749,18 @@ void LauncherFolderView::paint(ui::Painter &painter)
     const ui::RectF bounds = localRect();
 
     // Efficient mode: the launcher panel underneath is already a frosted themed
-    // surface, and the folder card paints its own opaque surface above it.
-    // Painting the window again here would turn the whole launcher solid and
-    // hide the taskbar's frost the panel shares.
+    // surface the folder's cells float on. Painting the window again here
+    // would turn the whole launcher solid and hide the taskbar's frost the
+    // panel shares.
     if (m_view->m_compact)
         return;
 
     // Draw the wallpaper or its solid fallback, then dim it. While the panel
-    // is fully opaque the card's rounded outline is cleared out of that
-    // background, mirroring the glass mask the compositor blurs behind it.
-    // Clearing the exact rounded shape (not its bounding rectangle) keeps the
-    // wallpaper and dimming under the corners, so nothing beneath leaks out
-    // there as glyph fragments.
+    // is fully open its rounded outline is cleared out of that background,
+    // mirroring the glass mask the compositor blurs behind it. Clearing the
+    // exact rounded shape (not its bounding rectangle) keeps the wallpaper
+    // and dimming under the corners, so nothing beneath leaks out there as
+    // glyph fragments.
     const auto drawBackground = [this, &painter, &bounds]() {
         if (!m_wallpaper.isPicture()) {
             painter.fillRect(bounds, m_wallpaper.backdropColor());
