@@ -1,3 +1,12 @@
+lingmo-aurora (5.3.17+lingmo5u1) unstable; urgency=medium
+
+  * Launcher: frost the folder panel like the taskbar instead of the popup
+    glass. The embedded-window blur path dressed the panel in the menu
+    material, whose light blur and strong refraction on a surface that large
+    read as a tinted sheet showing the desktop through it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Sat, 26 Dec 2026 05:54:00 +0800
+
 lingmo-aurora (5.3.16+lingmo5u1) unstable; urgency=medium
 
   * Launcher: fix a folder member's icon staying hidden after a short drag
