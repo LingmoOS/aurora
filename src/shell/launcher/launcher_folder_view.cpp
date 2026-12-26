@@ -755,12 +755,11 @@ void LauncherFolderView::paint(ui::Painter &painter)
     if (m_view->m_compact)
         return;
 
-    // Draw the wallpaper or its solid fallback, then dim it. While the panel
-    // is fully open its rounded outline is cleared out of that background,
-    // mirroring the glass mask the compositor blurs behind it. Clearing the
-    // exact rounded shape (not its bounding rectangle) keeps the wallpaper
-    // and dimming under the corners, so nothing beneath leaks out there as
-    // glyph fragments.
+    // Draw the wallpaper or its solid fallback, then dim it, exactly as the
+    // launcher draws its own background. The folder panel frosts over that
+    // same backdrop — the launcher's own wallpaper, already blurred by the
+    // provider — so it never shows the desktop through a hole; it blurs what
+    // is behind it inside the launcher.
     const auto drawBackground = [this, &painter, &bounds]() {
         if (!m_wallpaper.isPicture()) {
             painter.fillRect(bounds, m_wallpaper.backdropColor());
@@ -777,11 +776,15 @@ void LauncherFolderView::paint(ui::Painter &painter)
         return;
     }
 
+    // Frost over the panel's rounded outline: the launcher's blurred wallpaper
+    // plus the folder's tint, clipped to the card shape.
     const ui::RectF panel = panelRect();
     drawBackground();
     ui::Canvas2D canvas(painter);
     canvas.clipToPath(panelShape(panel));
-    canvas.clearRect(bounds);
+    // A slight dim under the cells keeps them readable against the frost.
+    canvas.setFillColor({0, 0, 0, 0.10});
+    canvas.fillRect(bounds);
 }
 
 void LauncherFolderView::pointerPress(const ui::PointerEvent &event)

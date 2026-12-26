@@ -14,7 +14,6 @@
 #include "shell/launcher/launcher_folder_view.h"
 #include "shell/launcher/launcher_search_field.h"
 #include "shell/launcher/launcher_wallpaper.h"
-#include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "ui/embedded_window.h"
 #include "ui/theme.h"
@@ -38,34 +37,16 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
     auto view = std::make_unique<LauncherView>(*m_launcher, *m_wallpaper, shell->badges());
     m_view = view.get();
     m_view->folderBlurChanged = [this](ui::RectF panel, double radius, ui::Path shape, bool active) {
-        // The folder is rendered by LauncherView on this surface.  Keep the
-        // blur on that same surface so the desktop remains visible through
-        // the transparent panel instead of relying on a full-screen popup.
-        // In efficient mode the whole panel is already frosted; a folder must
-        // not take that frost away.
-        if (m_dock && m_dock->settings().efficientMode())
-            return;
-        // Set through the ShellWindow directly: the embedded-window path
-        // dresses every blur in the popup glass, whose light blur and strong
-        // refraction on a panel this large read as a tinted sheet showing the
-        // desktop through it. A folder frosts like the taskbar instead: a
-        // wide blur, no refraction, over the same popup tint.
-        const bool dark = ui::Theme::current().darkMode;
-        render::GlassParams glass = dark ? popupGlass(0.17, 0.17, 0.19, 0.6)
-                                         : popupGlass(1, 1, 1, 0.6);
-        glass.blurSigma = 24;
-        glass.displacement = 0;
-        glass.chroma = 0;
-        if (!active) {
-            m_window->setBackgroundBlur({}, 0, render::GlassParams {}, {});
-            return;
-        }
-        const int left = int(std::lround(panel.x));
-        const int top = int(std::lround(panel.y));
-        m_window->setBackgroundBlur(
-                base::Rect(left, top, int(std::lround(panel.x + panel.width)) - left,
-                           int(std::lround(panel.y + panel.height)) - top),
-                int(std::lround(radius)), glass, std::move(shape));
+        // The folder panel frosts over the launcher's own background — the
+        // provider's already-blurred wallpaper — painted by LauncherFolderView
+        // itself, so no window background blur is set here. Leaving the
+        // launcher surface fully opaque keeps the desktop from showing through
+        // the panel; the previous hole-and-window-blur approach sampled the
+        // desktop below the launcher instead of the launcher's wallpaper.
+        (void)panel;
+        (void)radius;
+        (void)shape;
+        (void)active;
     };
     m_window->setContentView(std::move(view));
     // Transparent: until the wallpaper decodes, the dimmer darkens what is

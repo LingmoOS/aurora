@@ -869,24 +869,19 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     EXPECT_TRUE(view()->folderView()->panelOpaque());
     EXPECT_DOUBLE_EQ(1.0, view()->folderView()->opacity());
-    // The panel is a hole in the launcher's own surface, cut so the compositor
-    // can blur the desktop behind it. The app grid has to step aside while it
-    // is opaque, or its cells show through the hole and the panel's edges cut
-    // them into stray labels and half icons.
+    // The panel is drawn over the launcher's own blurred wallpaper, not cut as
+    // a hole for the compositor to blur the desktop behind it. The app grid
+    // still steps aside while the panel is opaque so its cells do not crowd
+    // the card.
     EXPECT_FALSE(view()->pagesVisible());
-    // The blur follows the panel, rounded to whole pixels.
-    const ui::RectF panel = view()->folderView()->panelRect();
-    const base::Rect blur = launcherWindow->window()->surface()->backgroundBlurRect();
-    EXPECT_EQ(int(std::lround(panel.x)), blur.x());
-    EXPECT_EQ(int(std::lround(panel.y)), blur.y());
-    EXPECT_EQ(int(std::lround(panel.width)), blur.width());
-    EXPECT_EQ(int(std::lround(panel.height)), blur.height());
+    // No window background blur is set: the frost is painted by the overlay.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
 
-    // Once opaque, the overlay leaves the panel transparent so the compositor's
-    // blur shows through, and the card paints its own translucent themed
-    // surface over that hole. Sample the panel's right padding — away from the
-    // cells and the rounded corner — where only the card remains: it must not
-    // be the opaque wallpaper the overlay used to draw.
+    // Once opaque, the overlay paints its own frosted surface over the panel,
+    // clipped to the card's rounded outline, so the desktop never shows
+    // through. Sample the panel's right padding — away from the cells and the
+    // rounded corner — where only the card remains: it must be opaque.
+    const ui::RectF panel = view()->folderView()->panelRect();
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
     const ui::Image opened = launcherWindow->window()->window()->grab();
@@ -897,7 +892,7 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
     const int veilY = int(std::lround(panel.y + panel.height / 2));
-    EXPECT_LT(int(opened.pixel(veilX, veilY).a), 255);
+    EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 
     // Closing leaves neither the panel nor its blur on the launcher.
     click(20, 900);
@@ -970,11 +965,12 @@ TEST_F(LauncherWindowTest, FolderPanelKeepsTheCompactPanelBehindIt)
     EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 }
 
-TEST_F(LauncherWindowTest, FolderPanelShowsTheCompositorGlass)
+TEST_F(LauncherWindowTest, FolderPanelFrostsOverTheLauncherNotTheDesktop)
 {
-    // The normal launcher cuts a blur hole for the folder and the card draws
-    // no background of its own: the panel region is the compositor's glass,
-    // so the blur rectangle follows the folder panel exactly.
+    // The folder frosts over the launcher's own blurred wallpaper, so it
+    // never sets a window background blur and never punches a hole through
+    // the launcher surface: the panel stays opaque, showing the launcher
+    // behind it, not the desktop below the launcher.
     createDock();
     dock->dock().settings().setEfficientMode(false);
     open();
@@ -1002,18 +998,16 @@ TEST_F(LauncherWindowTest, FolderPanelShowsTheCompositorGlass)
     }
     ASSERT_TRUE(view()->folderView()->panelOpaque());
 
-    const ui::RectF panel = view()->folderView()->panelRect();
-    const base::Rect blur = launcherWindow->window()->surface()->backgroundBlurRect();
-    EXPECT_EQ(base::Rect(int(std::lround(panel.x)), int(std::lround(panel.y)),
-                         int(std::lround(panel.width)), int(std::lround(panel.height))),
-              blur);
+    // No window background blur: the folder does not sample the desktop.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
 
-    // No card surface is drawn any more: the panel region is the transparent
-    // hole the compositor's glass shows through.
+    // The panel paints its own opaque frost, so it never leaves a hole: its
+    // pixels are opaque, whatever the launcher surface holds behind them.
+    const ui::RectF panel = view()->folderView()->panelRect();
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
     const ui::Image opened = launcherWindow->window()->window()->grab();
     const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
     const int veilY = int(std::lround(panel.y + panel.height / 2));
-    EXPECT_EQ(0, int(opened.pixel(veilX, veilY).a));
+    EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 }

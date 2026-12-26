@@ -525,7 +525,6 @@ void LauncherView::paint(ui::Painter &painter)
     // it: the hole is for the compositor's blur, and the overlay fades in, so
     // cutting it earlier would show the desktop through a translucent panel.
     const bool folderOpen = m_folderView && m_folderView->isOpen() && m_folderView->panelOpaque();
-    const ui::RectF panel = folderOpen ? m_folderView->panelRect() : ui::RectF();
     const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
         painter.save();
         painter.clip(clip);
@@ -543,18 +542,11 @@ void LauncherView::paint(ui::Painter &painter)
         }
         painter.restore();
     };
-    if (!folderOpen) {
-        drawBackground(bounds);
-        return;
-    }
-    // Leave the folder panel transparent so the compositor's local blur can
-    // sample the desktop below this launcher surface.
-    const double right = panel.right();
-    const double bottom = panel.bottom();
-    drawBackground({0, 0, bounds.width, std::max(0.0, panel.y)});
-    drawBackground({0, bottom, bounds.width, std::max(0.0, bounds.height - bottom)});
-    drawBackground({0, panel.y, std::max(0.0, panel.x), panel.height});
-    drawBackground({right, panel.y, std::max(0.0, bounds.width - right), panel.height});
+    // The folder overlay paints its own frosted backdrop over the panel, so
+    // this surface just draws the whole background; the overlay's clip keeps
+    // the corners.
+    (void)folderOpen;
+    drawBackground(bounds);
 }
 
 void LauncherView::updateBackdrop()

@@ -1,3 +1,14 @@
+lingmo-aurora (5.3.18+lingmo5u1) unstable; urgency=medium
+
+  * Launcher: frost the folder panel over the launcher's own background. The
+    previous window-blur approach cut a hole in the launcher surface and let
+    the compositor blur the desktop below it, so the panel showed the desktop
+    through. The panel now paints the launcher's own already-blurred wallpaper
+    clipped to its rounded card, with no window background blur, so the desktop
+    never shows through.
+
+ -- Lingmo OS Team <team@lingmo.org>  Sat, 26 Dec 2026 06:10:00 +0800
+
 lingmo-aurora (5.3.17+lingmo5u1) unstable; urgency=medium
 
   * Launcher: frost the folder panel like the taskbar instead of the popup
